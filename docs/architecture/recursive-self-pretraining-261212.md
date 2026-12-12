@@ -1,7 +1,7 @@
 # Candidate Architecture: Recursive Self-Pretraining
 
 **Status:** Candidate — postulated design, nothing built yet
-**Date:** 2026-12-12
+**Date:** 2026-12-12 (gatherers, cost, and phone sections added later the same day)
 **Origin:** voice conversation, Keith with Claude, 261212
 **Audience:** Keith, future Keith, the angels
 **Related:** [`boba-metamemory-and-lora-adaptation.md`](./boba-metamemory-and-lora-adaptation.md) (the fast adapter loop), [`../core/boba-core-mission-and-commitments.md`](../core/boba-core-mission-and-commitments.md), [`../core/no-forgetting.md`](../core/no-forgetting.md)
@@ -18,9 +18,39 @@ Two rhythms run together: a slow one (occasional re-pretraining, roughly yearly)
 
 ---
 
+## 0. Gathering: the historian / worker-bee angels
+
+The loop is only as good as the raw record it draws from, and the raw record is also the main safeguard against lock-in (section 4). So gathering comes first.
+
+**What they do.** For each source (Gmail, Facebook, Substack and other posting sites, AI chat histories, local drives on Alpha Angel and elsewhere), a gatherer pulls everything, including the first full takeout and ongoing new material after that, and hands it to Porter. Porter does what it already does: hash, preserve original bytes in Asterisms, record provenance, digest, write the sidecar, and require an explicit fate (see [`../method/boba-corpus-intake-queue-v0.md`](../method/boba-corpus-intake-queue-v0.md)).
+
+**Fates as training tiers.** The existing fates map naturally onto how the curator treats material:
+
+| Status | Role in training |
+|---|---|
+| Core / canon (`promoted`, signed off) | Always in the candidate pool; heaviest weight; also feeds the core documents that rebuild the assistant layer |
+| Peripheral (`asterisms-only`, `defer-eclosion`, `surface-only`) | In the candidate pool; selected by the student-aware rule like anything else |
+| Commented | Carries the principal's or an angel's annotation, marked as annotation, so later cycles can keep, strip, or re-judge it |
+| Uncommented | Passed through as-is |
+| `untriaged` | Not trained on until it has a fate |
+
+Training draws from the private Asterisms record, not only from what is promoted into this GitHub repo.
+
+**Design points the gatherers have to get right:**
+
+- **One event, many copies.** The same exchange shows up as a Gmail thread, a Facebook notification email, the post itself, and a screenshot. Gatherers should link copies to one event (keeping every original) so the curator doesn't count it four times and overweight it.
+- **Whose words.** Threads hold other people's words alongside the principal's. Keep them, since they're the context that makes the principal's words make sense, but mark the speaker on every span so training can tell "what I said" from "what was said to me."
+- **When, not just what.** Keep original timestamps everywhere. The student-aware loop and the lock-in safeguard both depend on being able to see who the principal was at a given time and how that changed.
+- **Exports change.** Platform export formats change and break without warning. Each gatherer should keep its raw export untouched next to its parsed version, so a reparse is always possible.
+- **Unfinished is a state, not a failure.** A gatherer that has done 60% of a source should say so in a ledger, so the curator knows what the record is missing.
+
+---
+
 ## 1. The pieces
 
-**The seed.** An open-weight base model sized for the home cards (today, roughly a 14B model quantized on the 16 GB RTX 5070 Ti, roughly 30B on the 24 GB RX 7900 XTX). It is downloaded, not trained from scratch. A from-scratch model on a few-thousand-dollar budget would see roughly a hundredth of the tokens current open models were trained on, and better curation has shown several-fold gains, not hundredfold. *(Inferred; the numbers are December 2026 landscape and will age fast.)*
+**The gatherers (historian / worker-bee angels).** Upstream of everything: angels that go out and collect everything the principal has ever made or said (Gmail, Facebook messages and posts, Substack, every other platform, AI chat histories from Claude, Grok, ChatGPT and Gemini, local files) and run it all through Porter, so each item is hashed, preserved in Asterisms with provenance, digested, given a sidecar, and assigned a fate. See section 0.
+
+**The seed.** An open-weight model sized for the home cards (today, roughly a 14B model quantized on the 16 GB RTX 5070 Ti, roughly 30B on the 24 GB RX 7900 XTX). It is downloaded, not trained from scratch. A strong candidate is a Qwen-class model that has already had QLoRA passes on the BOBA corpus and core documents (and possibly reinforcement training on personal material), with those adapters merged into the weights before the first cloud cycle. A from-scratch model on a few-thousand-dollar budget would see roughly a hundredth of the tokens current open models were trained on, and better curation has shown several-fold gains, not hundredfold. *(Inferred; the numbers are December 2026 landscape and will age fast.)*
 
 **Continued pretraining.** The seed keeps training on raw text, the same way it was first trained, rather than starting over from random weights. Everything it already knows is inherited. Cloud GPUs can do this once a year or so; the result runs at home.
 
@@ -67,6 +97,29 @@ So, as a design requirement: the curator's sense of "worth learning next" is def
 
 ---
 
+## 4a. Rough cost of the first cloud cycle
+
+*(Inferred, December 2026 rental prices; check before budgeting.)* Assumes a roughly 14B seed with BOBA adapters already merged.
+
+- **Personal corpus:** probably a few hundred million to about a billion tokens. Cheap on its own.
+- **General replay text:** this is what drives the cost. About 20 billion tokens of replay comes to roughly 1,200 high-end GPU hours, around $2,500.
+- **Curation pass:** the large model scoring candidates costs about as much again, depending on how big the candidate pool is and whether the curator is rented or called by API.
+- **Total:** roughly $3,000–$10,000 for a first full cycle. A lean cycle with only 1–2 billion tokens of replay is about ten times cheaper, a few hundred dollars.
+
+**The tradeoff in keeping replay small:** less general text means more drift. The model forgets more of what it didn't see again and over-fits to the principal's material, echoing phrasing and notes. A gentle learning rate softens this. So does having the curator choose replay text close to the principal's interests, so each replayed token does more work.
+
+## 4b. Phone-sized students
+
+The same loop can produce more than one student. A phone model is one more student, curated down from the desktop seed.
+
+- **Size:** roughly 3–4B parameters at 4-bit runs comfortably at conversational speed on current flagship phones (Pixel 11 Pro, recent iPhones). 7–8B can fit on phones with 12–16 GB of memory but runs slower and warmer and costs battery, since the phone's operating system won't hand one app all its memory.
+- **Shape:** phone-oriented designs (for example Google's Gemma 3n family) keep only part of the model active at a time; mixture-of-experts models with few active parameters suit phones for the same reason.
+- **Role:** the phone student handles fast, private, offline moments and hands off to the desktop seed or a cloud model when the disagreement-as-escalation rule says to.
+
+*(Inferred, December 2026 landscape.)*
+
+---
+
 ## 5. Open questions
 
 - What counts as the principal's "chosen direction" in machine-usable form, and how is it revised without being captured by the current model's reading of it?
@@ -80,5 +133,5 @@ So, as a design requirement: the curator's sense of "worth learning next" is def
 ## 6. Status of claims in this document
 
 - The loop design (sections 1–3) is **postulated**: a working premise, not yet tested.
-- Hardware sizes, budgets, and token comparisons are **inferred** from the December 2026 landscape; check before relying on them.
-- The failure modes in section 4 are **suspected**: patterns worth tracking, not yet observed here.
+- Hardware sizes, budgets, costs, phone sizing, and token comparisons are **inferred** from the December 2026 landscape; check before relying on them.
+- The gatherer design points in section 0 and the failure modes in section 4 are **suspected**: patterns worth tracking, not yet observed here.
