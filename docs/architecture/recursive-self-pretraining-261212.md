@@ -1,7 +1,7 @@
 # Candidate Architecture: Recursive Self-Pretraining
 
 **Status:** Candidate — postulated design, nothing built yet
-**Date:** 2026-12-12 (gatherers, cost, and phone sections added later the same day)
+**Date:** 2026-12-12 (gatherers, encounters, continued-pretraining mechanics, cost, and phone sections added later the same day)
 **Origin:** voice conversation, Keith with Claude, 261212
 **Audience:** Keith, future Keith, the angels
 **Related:** [`boba-metamemory-and-lora-adaptation.md`](./boba-metamemory-and-lora-adaptation.md) (the fast adapter loop), [`../core/boba-core-mission-and-commitments.md`](../core/boba-core-mission-and-commitments.md), [`../core/no-forgetting.md`](../core/no-forgetting.md)
@@ -43,6 +43,32 @@ Training draws from the private Asterisms record, not only from what is promoted
 - **When, not just what.** Keep original timestamps everywhere. The student-aware loop and the lock-in safeguard both depend on being able to see who the principal was at a given time and how that changed.
 - **Exports change.** Platform export formats change and break without warning. Each gatherer should keep its raw export untouched next to its parsed version, so a reparse is always possible.
 - **Unfinished is a state, not a failure.** A gatherer that has done 60% of a source should say so in a ledger, so the curator knows what the record is missing.
+- **Keep every original; link, don't collapse.** Byte-identical files (same hash, for example the same item in an old and a new export) can be stored once, with each export's record pointing to it. Anything that differs, even slightly, is kept as its own original and linked to the shared event. Nothing is replaced by a shortcut unless the bytes are identical.
+- **Old exports first.** Gatherers can start on the older exports already on hand. Fresh exports get requested in the background and, when they arrive, add only what's new; reruns always work this way.
+
+---
+
+## 0a. Me and not-me: encounters, and a curator that asks
+
+**The basic distinction.** At the deepest level the corpus sorts into what is the principal and what isn't: their own writing, speech and choices on one side; everything they read, watched, heard and were told on the other. But the not-me material is not background noise. In many ways, especially in certain contexts and across time, it reflects the principal, and the only way to understand a person is to understand how they became who they are. That is the process this whole system is doing.
+
+**The unit is the encounter, not the source.** What matters is not "Keith read this book" but the encounter: the source itself, what the principal took from it, and when. That includes misreadings, and takeaways that others would say don't follow from the book (one person's Ayn Rand is not another's). The person lives in the gap between the source and their uptake. To see that gap, the curator needs:
+
+- the source itself, kept intact as not-me material;
+- the principal's uptake, wherever it shows up (notes, conversations, later writing, choices);
+- where useful, how others commonly read the same source, so the principal's reading can be told apart from the ordinary one.
+
+Every span is still marked by who it belongs to, and the marking covers consumption, not only conversation. If what the principal read blurs into what they wrote, the model starts speaking other people's words as if they were the principal's.
+
+**The curator asks.** Much of what the principal consumed has no recorded reaction. Rather than quietly guessing, the curator notices where it doesn't know: for example, the principal watched an hour-long video whose content seems relevant to current projects, and the curator has no idea how the principal understood it. It then asks clarifying questions. The principal's answers become some of the most valuable material in the corpus: their own words about their own reading, prompted exactly where the record was thinnest.
+
+**When to bother the principal.** The curator is doing a running calculation, in effect: how relevant the item is, times how unsure the curator is about the principal's reading, weighed against the cost of interrupting right now. That cost depends on the moment. A question in the middle of hands-on work is expensive; the same question on a walk is nearly free. So questions are held and batched for natural moments, and fit alongside Responder's check-ins rather than becoming a second stream of interruptions.
+
+**Asking well.** Questions stay open-ended ("what did you take from it?") rather than offering an interpretation to agree with, since the way a question is framed can steer the answer.
+
+**Dates do the framing.** Every answer carries its date, like every other item. No special "recollection" label is needed: the date frames the answer in relation to whatever it addresses (often several things at once), and the gap between when something was consumed and when it was discussed speaks for itself. This puts weight on gatherers keeping consumption timestamps faithfully (when a video was watched, a page read, a playlist built), not just creation dates.
+
+**Later sources.** Video and listening history (watch history, playlists) can come in later as more encounter material, through the same gatherer → Porter path.
 
 ---
 
@@ -52,13 +78,40 @@ Training draws from the private Asterisms record, not only from what is promoted
 
 **The seed.** An open-weight model sized for the home cards (today, roughly a 14B model quantized on the 16 GB RTX 5070 Ti, roughly 30B on the 24 GB RX 7900 XTX). It is downloaded, not trained from scratch. A strong candidate is a Qwen-class model that has already had QLoRA passes on the BOBA corpus and core documents (and possibly reinforcement training on personal material), with those adapters merged into the weights before the first cloud cycle. A from-scratch model on a few-thousand-dollar budget would see roughly a hundredth of the tokens current open models were trained on, and better curation has shown several-fold gains, not hundredfold. *(Inferred; the numbers are December 2026 landscape and will age fast.)*
 
-**Continued pretraining.** The seed keeps training on raw text, the same way it was first trained, rather than starting over from random weights. Everything it already knows is inherited. Cloud GPUs can do this once a year or so; the result runs at home.
+**Continued pretraining.** The seed keeps training on raw text, the same way it was first trained, rather than starting over from random weights. Everything it already knows is inherited. Cloud GPUs can do this once a year or so; the result runs at home. See section 1a for how it works.
 
 **The curator.** A large, capable model, usually a frontier or large open model, rented or accessed by API. It works against the real data: the principal's corpus and a general-text pool.
 
 **The core documents.** The Building Our Better Angels core documents serve as the constitution. They generate and grade the example conversations that rebuild the assistant layer each cycle, and they set the rules for any annotation the curator adds.
 
 **The adapter layer.** QLoRA adapters (or whatever replaces them) for fast tracking of current priorities between slow cycles.
+
+---
+
+## 1a. Continued pretraining: how it actually works
+
+**Names.** The general practice is called *continual* or *continued pretraining*; when aimed at one area of knowledge, *domain-adaptive pretraining*. The held-out sample is a *validation set*, the number watched on it is *validation loss* (or its cousin, *perplexity*), and the thing being guarded against is *catastrophic forgetting*. The parts are old (held-out validation goes back decades; catastrophic forgetting was named around 1989), but the recipe for language models came together recently: "Don't Stop Pretraining" (2020) made domain-adaptive pretraining standard, and work around 2024 settled the "rewarm the learning rate and replay some general data" approach used here.
+
+**Nothing is stripped away.** Open-weight families like Qwen usually release two versions: the *base* model (the raw result of pretraining) and the *instruct* model (base plus the assistant layer). Continued pretraining normally starts from the base. The process is exactly the original pretraining: predict the next word-piece on raw text and adjust the weights, starting from where they left off. Open weights matter only because you need the actual weights in hand to keep training them.
+
+**Note on the seed.** If the seed is a model that already carries merged BOBA adapters on top of an instruct model, continued pretraining will wear down its assistant layer anyway, which step 6 of the cycle rebuilds. The cleaner alternative is to continue-pretrain the base and re-train the BOBA adapters on the result. Which works better is an open question worth a small test.
+
+**The learning-rate schedule.** The learning rate is the size of each step the weights take on each update. The usual shape:
+
+1. **Warmup:** the step size climbs from near zero over the first few hundred updates.
+2. **Peak:** for continued pretraining, roughly a tenth to a third of the original model's peak, so new material adds to what's there without shaking it loose.
+3. **Decay:** a slow, smooth fall back toward zero (often "cosine decay").
+
+The schedule is forgiving: within about a factor of two, results are similar. The real precision comes from billions of tiny updates averaging out, and from the optimizer (usually Adam), which scales the step separately for each weight based on how noisy that weight's signal has been. The schedule is more throttle than steering wheel.
+
+**How to gauge it.** Start from published practice, then do short pilot runs and watch two numbers:
+
+- loss on held-out **personal** material should fall;
+- loss on held-out **general** text should not climb. If it climbs, the peak is too high or the general mix is too thin.
+
+**Held-out sets.** Small is fine: a few million tokens each, a tiny fraction of the run, gives a stable number. What matters is that each set is representative and **never changes**. Keep one fixed general set and one fixed personal set and use the same ones every cycle, so curves stay comparable year to year. (New personal material can get its own additional held-out set per cycle, alongside the fixed one.)
+
+**Cadence.** Continued pretraining every morning is possible but a poor fit: each small run nudges the weights and wears down the assistant layer, which would then need rebuilding daily. The daily rhythm belongs to adapters trained on recent material; the occasional larger continued-pretraining run folds those days into the base.
 
 ---
 
@@ -133,5 +186,5 @@ The same loop can produce more than one student. A phone model is one more stude
 ## 6. Status of claims in this document
 
 - The loop design (sections 1–3) is **postulated**: a working premise, not yet tested.
-- Hardware sizes, budgets, costs, phone sizing, and token comparisons are **inferred** from the December 2026 landscape; check before relying on them.
-- The gatherer design points in section 0 and the failure modes in section 4 are **suspected**: patterns worth tracking, not yet observed here.
+- Hardware sizes, budgets, costs, phone sizing, learning-rate ranges, held-out set sizes, and token comparisons are **inferred** from the December 2026 landscape; check before relying on them.
+- The gatherer and encounter design points in sections 0 and 0a and the failure modes in section 4 are **suspected**: patterns worth tracking, not yet observed here.
